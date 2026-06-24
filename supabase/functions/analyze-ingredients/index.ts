@@ -80,24 +80,31 @@ Rules:
 
 The user is allergic or sensitive to: ${allergenList}
 
-Please analyze the ingredient list visible in this image and return a JSON object (no markdown, no extra text — just the raw JSON) with this exact structure:
+Analyze the ingredient list visible in this image. Return a JSON object (no markdown, no extra text — just raw JSON) with this exact structure:
 {
   "safe": true or false,
-  "recommendation": "Buy" or "Do Not Buy",
-  "flagged_allergens": ["list of allergens from the user's list that were found"],
+  "recommendation": "Buy", "Review", "Do Not Buy", or "Unreadable",
+  "flagged_allergens": ["allergens from the user's list found directly in ingredients"],
   "hidden_sources": ["ingredient name: contains allergen — e.g. Casein: contains dairy"],
+  "cross_contamination_warnings": ["exact warning text from the label — e.g. Made in a facility that also processes peanuts"],
   "ingredients_found": ["full list of ingredients extracted from the image"],
   "reason": "one sentence explaining the recommendation"
 }
 
-Be thorough. Consider hidden allergen sources:
+Recommendation rules:
+- "Unreadable" — the ingredient list cannot be clearly read from the image (blurry, cut off, too dark, etc.). Set safe to false.
+- "Do Not Buy" — one or more of the user's allergens are directly present as ingredients or hidden sources. Set safe to false.
+- "Review" — no direct allergens found, but the label contains cross-contamination or advisory warnings relevant to the user's allergens (e.g. "may contain traces of peanuts", "made in the same factory as nuts", "processed in a shared facility with dairy", "not suitable for nut allergy sufferers"). Set safe to false.
+- "Buy" — no allergens found and no relevant warnings. Set safe to true.
+
+Hidden allergen sources to detect:
 - Casein, Whey, Lactose, Butter → Dairy
 - Albumin, Globulin, Ovalbumin → Egg
 - Semolina, Durum, Spelt, Kamut, Farro, Malt → Gluten/Wheat
 - Groundnut, Arachis oil → Peanut
 - Natural flavors may contain allergens — flag if uncertain
 
-If you cannot read the ingredient list clearly, set safe to false and explain in the reason field.`;
+For cross_contamination_warnings: capture the exact phrasing from the label for any advisory statements. Only include warnings relevant to the user's allergen list. Return an empty array if none found.`;
 
     const result = await model.generateContent([
       {

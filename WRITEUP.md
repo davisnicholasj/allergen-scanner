@@ -23,7 +23,13 @@ The core flow is intentionally minimal:
 1. Open the app and land on the Scan page
 2. Choose to take a photo of the ingredient list, or select one from your camera roll
 3. The app reads the image, extracts the ingredients, and cross-references them against your allergen profile
-4. You get a clear **Buy** or **Do Not Buy** verdict with a plain-language reason
+4. You get a clear verdict with a plain-language reason — one of four outcomes:
+   - **Buy** — no allergens found, no warnings
+   - **Review** — no allergen directly in the ingredients, but the label contains a cross-contamination advisory (e.g. *"made in the same factory as nuts"*, *"may contain traces of peanuts"*) relevant to your profile
+   - **Do Not Buy** — one or more of your allergens is directly present as an ingredient or hidden source
+   - **Retake Photo** — the image is too blurry, dark, or cropped to read reliably
+
+The Review verdict was a deliberate addition: cross-contamination warnings are legally advisory rather than declaratory, but for users with serious allergies they can matter just as much as a direct ingredient hit. The app surfaces the exact label wording so the user can make an informed call.
 
 One of the more useful details: the app catches non-obvious allergen sources automatically. If your profile flags dairy, it will catch casein. If you're avoiding gluten, it will catch semolina. The AI handles the translation between ingredient names and allergen categories rather than requiring the user to know every alias.
 
@@ -53,7 +59,7 @@ It also gave me a chance to think through a real product problem: how do you des
 
 This is a prototype. If it were to move toward production, the priorities would be:
 
-- **Accuracy validation** — systematic testing against edge cases (trace warnings, multi-allergen products, non-English labels)
+- **Accuracy validation** — systematic testing against edge cases (cross-contamination language variations, multi-allergen products, non-English labels)
 - **Cloud deployment** — moving Supabase from local Docker to a hosted environment so the app works off a single Wi-Fi network
 - **Offline fallback** — the app currently requires connectivity for every scan
 - **Accessibility** — the camera and results flow needs screen reader and contrast review for users with visual impairments

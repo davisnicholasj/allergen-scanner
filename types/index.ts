@@ -7,9 +7,10 @@ export interface Allergen {
 
 export interface ScanResult {
   safe: boolean;
-  recommendation: 'Buy' | 'Do Not Buy';
+  recommendation: 'Buy' | 'Do Not Buy' | 'Review' | 'Unreadable';
   flagged_allergens: string[];
   hidden_sources: string[];
+  cross_contamination_warnings: string[];
   ingredients_found: string[];
   reason: string;
 }
