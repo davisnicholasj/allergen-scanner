@@ -1,0 +1,126 @@
+import { GoogleGenerativeAI } from 'npm:@google/generative-ai';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+interface RequestBody {
+  base64Image: string;
+  mimeType: string;
+  allergens?: string[];
+  mode?: 'analyze' | 'extract_allergens';
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  try {
+    const { base64Image, mimeType, allergens, mode = 'analyze' }: RequestBody = await req.json();
+
+    if (!base64Image) {
+      return new Response(
+        JSON.stringify({ error: 'Missing required field: base64Image' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
+    }
+
+    const genAI = new GoogleGenerativeAI(Deno.env.get('GEMINI_API_KEY')!);
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+
+    if (mode === 'extract_allergens') {
+      const prompt = `You are a medical assistant helping to extract allergen information from documents.
+
+Please look at this image (which may be a doctor's allergy report, allergy test results, medication list, or handwritten note) and extract all allergens, foods, or substances the person should avoid.
+
+Return a JSON object (no markdown, no extra text — just the raw JSON) with this exact structure:
+{
+  "allergens": ["Peanuts", "Tree Nuts", "Dairy", "Eggs", "Wheat", "Soy", "Shellfish"]
+}
+
+Rules:
+- Include only the substance names (not dosage, severity, test values, etc.)
+- Capitalize each allergen name properly (e.g., "Peanuts" not "peanuts")
+- Combine duplicates (e.g., "Milk" and "Dairy" → just "Dairy")
+- If you cannot read the document clearly, return { "allergens": [] }
+- Return ONLY allergens/foods to avoid, not medications or test names`;
+
+      const result = await model.generateContent([
+        {
+          inlineData: {
+            mimeType: mimeType as 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp',
+            data: base64Image,
+          },
+        },
+        prompt,
+      ]);
+
+      const rawText = result.response.text();
+      const jsonText = rawText.replace(/^```json?\s*/i, '').replace(/```\s*$/, '').trim();
+      const parsed = JSON.parse(jsonText);
+
+      return new Response(JSON.stringify(parsed), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Default: analyze mode
+    if (!allergens) {
+      return new Response(
+        JSON.stringify({ error: 'Missing required field: allergens' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
+    }
+
+    const allergenList = allergens.join(', ');
+
+    const prompt = `You are an ingredient safety checker for people with food allergies.
+
+The user is allergic or sensitive to: ${allergenList}
+
+Please analyze the ingredient list visible in this image and return a JSON object (no markdown, no extra text — just the raw JSON) with this exact structure:
+{
+  "safe": true or false,
+  "recommendation": "Buy" or "Do Not Buy",
+  "flagged_allergens": ["list of allergens from the user's list that were found"],
+  "hidden_sources": ["ingredient name: contains allergen — e.g. Casein: contains dairy"],
+  "ingredients_found": ["full list of ingredients extracted from the image"],
+  "reason": "one sentence explaining the recommendation"
+}
+
+Be thorough. Consider hidden allergen sources:
+- Casein, Whey, Lactose, Butter → Dairy
+- Albumin, Globulin, Ovalbumin → Egg
+- Semolina, Durum, Spelt, Kamut, Farro, Malt → Gluten/Wheat
+- Groundnut, Arachis oil → Peanut
+- Natural flavors may contain allergens — flag if uncertain
+
+If you cannot read the ingredient list clearly, set safe to false and explain in the reason field.`;
+
+    const result = await model.generateContent([
+      {
+        inlineData: {
+          mimeType: mimeType as 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp',
+          data: base64Image,
+        },
+      },
+      prompt,
+    ]);
+
+    const rawText = result.response.text();
+    const jsonText = rawText.replace(/^```json?\s*/i, '').replace(/```\s*$/, '').trim();
+    const parsed = JSON.parse(jsonText);
+
+    return new Response(JSON.stringify(parsed), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  } catch (err) {
+    console.error('Edge function error:', err);
+    return new Response(
+      JSON.stringify({ error: 'Internal server error', details: String(err) }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+    );
+  }
+});
